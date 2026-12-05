@@ -67,6 +67,14 @@ model User {
   @@index([area])
 }
 
+model HomepageAppearance {
+  id            String   @id @default("homepage")
+  videoUrl      String?
+  videoPublicId String?
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @db.Timestamptz(3)
+}
+
 model ProviderProfile {
   id         String   @id @default(cuid())
   userId     String   @unique

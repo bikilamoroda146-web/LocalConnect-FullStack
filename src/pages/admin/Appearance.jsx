@@ -5,6 +5,8 @@ import PageHeader from '../../components/common/PageHeader'
 import HomepageHeroBackground from '../../components/public/HomepageHeroBackground'
 import useHomepageAppearance from '../../hooks/useHomepageAppearance'
 import { saveHomepageAppearance } from '../../utils/homepageAppearance'
+import { publishHomepageVideo } from '../../api/homepage'
+import { publishVideoAndRefresh } from '../../utils/homepageVideoPublishFlow'
 import { ACCEPTED_VIDEO_TYPES, isSupportedImageType, isSupportedVideoType, MAX_IMAGE_SIZE_BYTES, MAX_VIDEO_SIZE_BYTES } from '../../utils/media'
 
 function readableStorageError(error) {
@@ -13,7 +15,6 @@ function readableStorageError(error) {
   }
   return error?.message || 'The changes could not be saved. Please try again.'
 }
-
 export default function AdminAppearance() {
   const { appearance, imageUrl, videoUrl, loading, error: loadError, refresh } = useHomepageAppearance()
   const [file, setFile] = useState(null)
@@ -28,7 +29,9 @@ export default function AdminAppearance() {
   const [videoFile, setVideoFile] = useState(null)
   const [videoPreviewUrl, setVideoPreviewUrl] = useState(null)
   const [videoSaving, setVideoSaving] = useState(false)
+  const [videoProgress, setVideoProgress] = useState(0)
   const [videoError, setVideoError] = useState('')
+  const [videoWarning, setVideoWarning] = useState('')
   const [videoSuccess, setVideoSuccess] = useState('')
   const inputRef = useRef(null)
   const videoInputRef = useRef(null)
@@ -105,6 +108,7 @@ export default function AdminAppearance() {
   const chooseVideo = (selected) => {
     if (!selected) return
     setVideoError('')
+    setVideoWarning('')
     setVideoSuccess('')
     if (!isSupportedVideoType(selected)) {
       setVideoError('Choose an MP4 or WebM video file.')
@@ -125,40 +129,40 @@ export default function AdminAppearance() {
     if (videoSubmitLock.current || !videoFile) return
     videoSubmitLock.current = true
     setVideoSaving(true)
+    setVideoProgress(0)
     setVideoError('')
+    setVideoWarning('')
     setVideoSuccess('')
     try {
-      await saveHomepageAppearance({ video: videoFile })
+      const messages = await publishVideoAndRefresh({
+        publish: () => publishHomepageVideo(videoFile, setVideoProgress),
+        refresh,
+      })
       clearVideoPreview()
       setVideoFile(null)
-      await refresh()
-      setVideoSuccess('Background video saved in this browser.')
+      setVideoSuccess(messages.success)
+      setVideoWarning(messages.warning)
     } catch (saveError) {
       setVideoError(readableStorageError(saveError))
     } finally {
       videoSubmitLock.current = false
       setVideoSaving(false)
+      setVideoProgress(0)
     }
   }
 
   const removeVideo = async () => {
     if (videoSubmitLock.current) return
-    videoSubmitLock.current = true
-    setVideoSaving(true)
     setVideoError('')
+    setVideoWarning('')
     setVideoSuccess('')
-    try {
-      await saveHomepageAppearance({ video: null })
+    if (videoFile) {
       clearVideoPreview()
       setVideoFile(null)
-      await refresh()
-      setVideoSuccess('Background video removed. The fallback background is now in use.')
-    } catch (saveError) {
-      setVideoError(readableStorageError(saveError))
-    } finally {
-      videoSubmitLock.current = false
-      setVideoSaving(false)
+      setVideoSuccess('Selected video removed. Publish a new video when ready.')
+      return
     }
+    setVideoError('The currently published video cannot be removed until removal is enabled by the backend.')
   }
 
   const publishChanges = async () => {
@@ -310,7 +314,7 @@ export default function AdminAppearance() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 id="video-heading" className="font-semibold">Homepage background video</h2>
-            <p className="mt-1 max-w-2xl text-sm text-ink-muted">Choose a short MP4 or WebM clip. Video files are limited to 50 MB and saved only in this browser.</p>
+            <p className="mt-1 max-w-2xl text-sm text-ink-muted">Choose a short MP4 or WebM clip. Video files are limited to 50 MB and published for every visitor.</p>
           </div>
           <VideoIcon size={21} className="text-brand" aria-hidden="true" />
         </div>
@@ -346,14 +350,19 @@ export default function AdminAppearance() {
             <UploadCloud size={16} aria-hidden="true" /> {videoUrl || videoFile ? 'Replace Video' : 'Upload Background Video'}
           </Button>
           {videoFile && <Button onClick={saveVideo} loading={videoSaving} disabled={videoSaving}>Save and Publish</Button>}
-          {(videoUrl || videoFile) && <Button variant="ghost" onClick={removeVideo} loading={videoSaving} disabled={videoSaving}>
+          {videoFile && <Button variant="ghost" onClick={removeVideo} loading={videoSaving} disabled={videoSaving}>
             <Trash2 size={16} aria-hidden="true" /> Remove Video
           </Button>}
         </div>
+        {videoSaving && <div className="mt-4" aria-live="polite">
+          <div className="mb-1 flex justify-between text-xs font-medium text-ink-soft"><span>Publishing video…</span><span>{videoProgress}%</span></div>
+          <div className="h-2 overflow-hidden rounded-full bg-slate-200"><div className="h-full rounded-full bg-brand transition-[width]" style={{ width: `${videoProgress}%` }} /></div>
+        </div>}
         {videoFile && <p className="mt-2 text-sm text-ink-muted">Selected: {videoFile.name} ({(videoFile.size / (1024 * 1024)).toFixed(1)} MB). Save and publish to persist it.</p>}
         {videoError && <p className="mt-3 rounded-md bg-red-50 p-3 text-sm text-red-800" role="alert">{videoError}</p>}
         {videoSuccess && <p className="mt-3 rounded-md bg-emerald-50 p-3 text-sm text-emerald-800" role="status">{videoSuccess}</p>}
-        <p className="mt-4 rounded-md border border-brand-100 bg-brand-50 p-3 text-sm text-ink-soft">This demo stores the selected video in this browser only. It is not shared with other visitors or devices. The admin check is simulated in the frontend; production access control and shared publishing need a backend with authorized media storage.</p>
+        {videoWarning && <p className="mt-3 rounded-md bg-amber-50 p-3 text-sm text-amber-800" role="status">{videoWarning}</p>}
+        <p className="mt-4 rounded-md border border-brand-100 bg-brand-50 p-3 text-sm text-ink-soft">The published video is stored by the backend in Cloudinary and shared with all visitors and devices. The image and position settings remain local to this browser.</p>
       </section>
 
       {(loadError || error) && <p className="mt-4 rounded-md bg-red-50 p-3 text-sm text-red-800" role="alert">{error || loadError}</p>}

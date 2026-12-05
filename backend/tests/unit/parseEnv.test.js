@@ -51,7 +51,32 @@ describe('parseEnv', () => {
 
   it('requires CORS_ORIGINS in production', () => {
     expect(problemsOf({ ...valid, NODE_ENV: 'production' })).toContain('CORS_ORIGINS')
-    expect(parseEnv({ ...valid, NODE_ENV: 'production', CORS_ORIGINS: 'https://app.example.com' }).isProduction).toBe(true)
+    const production = {
+      ...valid,
+      NODE_ENV: 'production',
+      CORS_ORIGINS: 'https://app.example.com',
+      CLOUDINARY_CLOUD_NAME: 'test-cloud',
+      CLOUDINARY_API_KEY: 'test-key',
+      CLOUDINARY_API_SECRET: 'test-secret',
+    }
+    expect(parseEnv(production).isProduction).toBe(true)
+    expect(parseEnv(production).host).toBe('0.0.0.0')
+  })
+
+  it('requires complete Cloudinary credentials in production without exposing values', () => {
+    const text = problemsOf({ ...valid, NODE_ENV: 'production', CORS_ORIGINS: 'https://app.example.com' })
+    expect(text).toContain('Cloudinary')
+    expect(text).not.toContain('test-secret')
+
+    const partial = problemsOf({
+      ...valid,
+      NODE_ENV: 'production',
+      CORS_ORIGINS: 'https://app.example.com',
+      CLOUDINARY_CLOUD_NAME: 'test-cloud',
+      CLOUDINARY_API_KEY: 'test-key',
+    })
+    expect(partial).toContain('Cloudinary')
+    expect(partial).not.toContain('test-key')
   })
 
   it('refuses test mode unless the database name ends with _test', () => {

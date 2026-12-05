@@ -4,6 +4,7 @@ import { API_PREFIX } from './config/constants.js'
 import { createApp } from './app.js'
 import { isDatabaseUp } from './services/health.service.js'
 import { logger } from './utils/logger.js'
+import { createCloudinaryMediaService } from './services/cloudinary-media.service.js'
 
 let config
 try {
@@ -30,7 +31,8 @@ try {
 }
 
 const prisma = createPrismaClient(config.databaseUrl)
-const app = createApp({ config, prisma })
+const cloudinaryMedia = config.cloudinary ? createCloudinaryMediaService(config) : null
+const app = createApp({ config, prisma, cloudinaryMedia })
 
 const server = app.listen(config.port, config.host, async () => {
   logger.info(`LocalConnect API listening on http://${config.host}:${config.port}${API_PREFIX} (${config.nodeEnv})`)

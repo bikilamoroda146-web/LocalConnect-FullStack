@@ -9,7 +9,7 @@ import { errorHandler } from './middleware/errorHandler.js'
 
 // Builds the Express app WITHOUT starting a server, so tests can use it directly.
 // `config` comes from parseEnv(); `prisma` is the database client (tests may pass a fake one).
-export function createApp({ config, prisma }) {
+export function createApp({ config, prisma, cloudinaryMedia, homepageVideoRateLimit }) {
   const app = express()
 
   app.disable('x-powered-by')
@@ -26,7 +26,7 @@ export function createApp({ config, prisma }) {
   app.use(express.json({ limit: '100kb' })) // small body limit; file uploads get their own rules later
   if (!config.isTest) app.use(requestLogger())
 
-  app.use(API_PREFIX, apiRoutes({ config, prisma }))
+  app.use(API_PREFIX, apiRoutes({ config, prisma, cloudinaryMedia, homepageVideoRateLimit }))
 
   app.use(notFound)
   app.use(errorHandler({ isProduction: config.isProduction }))

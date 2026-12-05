@@ -21,6 +21,9 @@ export function errorHandler({ isProduction }) {
     if (err.type === 'entity.too.large') {
       return res.status(413).json({ error: { code: 'PAYLOAD_TOO_LARGE', message: 'The request body is too large.' } })
     }
+    if (err.type === 'LIMIT_FILE_SIZE') {
+      return res.status(413).json({ error: { code: 'VIDEO_TOO_LARGE', message: 'The video must be 50 MB or smaller.' } })
+    }
 
     logger.error(`Unhandled error on ${req.method} ${req.path}: ${err.message}`, isProduction ? undefined : err.stack)
     return res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Something went wrong on our side.' } })

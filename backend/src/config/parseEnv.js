@@ -63,6 +63,14 @@ const schema = z.object({
   DEV_ADMIN_PASSWORD: z.string().min(8).max(200).optional(),
 
   DEV_ADMIN_NAME: z.string().trim().min(2).max(120).optional(),
+
+  CLOUDINARY_CLOUD_NAME: z.string().trim().min(1).optional(),
+
+  CLOUDINARY_API_KEY: z.string().trim().min(1).optional(),
+
+  CLOUDINARY_API_SECRET: z.string().min(1).optional(),
+
+  CLOUDINARY_VIDEO_FOLDER: z.string().trim().min(1).default('localconnect/homepage'),
 })
 
 export function parseEnv(raw) {
@@ -144,6 +152,15 @@ export function parseEnv(raw) {
     }
   }
 
+  const cloudinaryValues = [cfg.CLOUDINARY_CLOUD_NAME, cfg.CLOUDINARY_API_KEY, cfg.CLOUDINARY_API_SECRET]
+  const cloudinaryConfigured = cloudinaryValues.some((value) => value !== undefined)
+  const cloudinaryComplete = cloudinaryValues.every((value) => value !== undefined)
+  if (cfg.NODE_ENV === 'production' && !cloudinaryComplete) {
+    problems.push('Cloudinary: CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET are required in production.')
+  } else if (cloudinaryConfigured && !cloudinaryComplete) {
+    problems.push('Cloudinary: CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET must be configured together.')
+  }
+
   if (problems.length) {
     throw new EnvValidationError(problems)
   }
@@ -153,7 +170,7 @@ export function parseEnv(raw) {
     isProduction: cfg.NODE_ENV === 'production',
     isTest: cfg.NODE_ENV === 'test',
 
-    host: cfg.HOST,
+    host: cfg.NODE_ENV === 'production' ? '0.0.0.0' : cfg.HOST,
     port: cfg.PORT,
 
     databaseUrl: cfg.DATABASE_URL,
@@ -170,5 +187,14 @@ export function parseEnv(raw) {
     devAdminEmail: cfg.DEV_ADMIN_EMAIL,
     devAdminPassword: cfg.DEV_ADMIN_PASSWORD,
     devAdminName: cfg.DEV_ADMIN_NAME,
+
+    cloudinary: cloudinaryConfigured
+      ? Object.freeze({
+          cloudName: cfg.CLOUDINARY_CLOUD_NAME,
+          apiKey: cfg.CLOUDINARY_API_KEY,
+          apiSecret: cfg.CLOUDINARY_API_SECRET,
+          videoFolder: cfg.CLOUDINARY_VIDEO_FOLDER,
+        })
+      : null,
   })
 }
