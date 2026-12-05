@@ -7,6 +7,7 @@ import { createCsrfToken, createSessionToken } from '../../src/services/auth.ser
 import { testConfig } from '../helpers/testConfig.js'
 import { createRateLimiter } from '../../src/middleware/rateLimit.js'
 import { drainRequestAndForwardError } from '../../src/middleware/homepage-video-upload.js'
+import { CloudinaryMediaError } from '../../src/services/cloudinary-media.service.js'
 
 const config = testConfig({
   CLOUDINARY_CLOUD_NAME: 'test-cloud',
@@ -158,6 +159,28 @@ describe('homepage appearance routes', () => {
     expect(response.body.data).toEqual({ videoUrl: appearance.videoUrl, videoPublicId: appearance.videoPublicId })
   })
 
+  it('returns a safe 502 when Multer forwards a Cloudinary upload failure', async () => {
+    const app = createTestApp({
+      cloudinaryMedia: {
+        ...media,
+        uploadVideo: async () => { throw new CloudinaryMediaError('Provider detail must stay private: provider-secret-token', 'upload') },
+      },
+    })
+    const cookies = cookiesFor()
+    const csrf = cookies[1].slice('localconnect_csrf='.length)
+    const response = await request(app)
+      .post('/api/v1/admin/homepage/video')
+      .set('Cookie', cookies)
+      .set('X-CSRF-Token', csrf)
+      .attach('video', validMp4, { filename: 'hero.mp4', contentType: 'video/mp4' })
+
+    expect(response.status).toBe(502)
+    expect(response.body).toEqual({
+      error: { code: 'MEDIA_UPLOAD_FAILED', message: 'The homepage video could not be published.' },
+    })
+    expect(JSON.stringify(response.body)).not.toContain('provider-secret-token')
+  })
+
   it('removes a Cloudinary upload through Multer when a later file violates single-file upload rules', async () => {
     const deleteVideo = vi.fn(async () => ({ result: 'ok' }))
     const app = createTestApp({ cloudinaryMedia: { ...media, deleteVideo } })
@@ -253,5 +276,42 @@ describe('homepage appearance routes', () => {
 
     expect(response.status).toBe(413)
     expect(response.body.error.code).toBe('VIDEO_TOO_LARGE')
+  })
+
+  it('preserves every video byte when streaming to Cloudinary', async () => {
+    const uploadedChunks = []
+    const testMedia = {
+      ...media,
+      uploadVideo: async (stream) => {
+        for await (const chunk of stream) {
+          uploadedChunks.push(chunk)
+        }
+        return {
+          secureUrl: appearance.videoUrl,
+          publicId: appearance.videoPublicId,
+          resourceType: 'video',
+        }
+      },
+    }
+
+    const app = createTestApp({ cloudinaryMedia: testMedia })
+    const cookies = cookiesFor()
+    const csrf = cookies[1].slice('localconnect_csrf='.length)
+    const originalVideo = Buffer.concat([
+      validMp4,
+      Buffer.alloc(64 * 1024, 0x5a),
+    ])
+
+    const response = await request(app)
+      .post('/api/v1/admin/homepage/video')
+      .set('Cookie', cookies)
+      .set('X-CSRF-Token', csrf)
+      .attach('video', originalVideo, {
+        filename: 'hero.mp4',
+        contentType: 'video/mp4',
+      })
+
+    expect(response.status).toBe(200)
+    expect(Buffer.concat(uploadedChunks)).toEqual(originalVideo)
   })
 })

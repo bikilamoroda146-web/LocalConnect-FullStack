@@ -4,6 +4,7 @@ import { API_PREFIX } from './config/constants.js'
 import { createApp } from './app.js'
 import { isDatabaseUp } from './services/health.service.js'
 import { logger } from './utils/logger.js'
+import { safeErrorDiagnostics } from './utils/errorDiagnostics.js'
 import { createCloudinaryMediaService } from './services/cloudinary-media.service.js'
 
 let config
@@ -64,4 +65,4 @@ async function shutdown(signal) {
 }
 process.on('SIGINT', () => shutdown('SIGINT'))
 process.on('SIGTERM', () => shutdown('SIGTERM'))
-process.on('unhandledRejection', (reason) => logger.error('Unhandled promise rejection', reason instanceof Error ? reason.message : String(reason)))
+process.on('unhandledRejection', (reason) => logger.error('Unhandled promise rejection', safeErrorDiagnostics(reason)))

@@ -1,4 +1,6 @@
 import { configureCloudinary } from '../config/cloudinary.js'
+import { safeErrorDiagnostics } from '../utils/errorDiagnostics.js'
+import { logger } from '../utils/logger.js'
 
 export class CloudinaryMediaError extends Error {
   constructor(message = 'Cloudinary media operation failed.', operation) {
@@ -11,6 +13,10 @@ export class CloudinaryMediaError extends Error {
 
 function safeOperationError(operation) {
   return new CloudinaryMediaError('Cloudinary media operation failed.', operation)
+}
+
+function logUploadFailure(error) {
+  logger.error('Cloudinary homepage video upload failed', safeErrorDiagnostics(error))
 }
 
 export function createCloudinaryMediaService(config, client) {
@@ -30,6 +36,11 @@ export function createCloudinaryMediaService(config, client) {
           settled = true
           callback(value)
         }
+        const rejectUpload = (error) => {
+          if (settled) return
+          logUploadFailure(error)
+          finish(reject, safeOperationError('upload'))
+        }
 
         let uploadStream
         try {
@@ -43,8 +54,12 @@ export function createCloudinaryMediaService(config, client) {
               ...options,
             },
             (error, result) => {
-              if (error || !result?.secure_url || !result?.public_id) {
-                finish(reject, safeOperationError('upload'))
+              if (error) {
+                rejectUpload(error)
+                return
+              }
+              if (!result?.secure_url || !result?.public_id) {
+                rejectUpload(new Error('Cloudinary upload callback returned an invalid result.'))
                 return
               }
               finish(resolve, {
@@ -54,10 +69,14 @@ export function createCloudinaryMediaService(config, client) {
               })
             },
           )
-          stream.once?.('error', (error) => finish(reject, error?.code === 'INVALID_VIDEO_SIGNATURE' ? error : safeOperationError('upload')))
+          uploadStream.once?.('error', rejectUpload)
+          stream.once?.('error', (error) => {
+            if (error?.code === 'INVALID_VIDEO_SIGNATURE') finish(reject, error)
+            else rejectUpload(error)
+          })
           stream.pipe(uploadStream)
-        } catch {
-          finish(reject, safeOperationError('upload'))
+        } catch (error) {
+          rejectUpload(error)
         }
       })
     },

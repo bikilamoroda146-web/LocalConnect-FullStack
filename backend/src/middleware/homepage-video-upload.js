@@ -35,24 +35,30 @@ class VideoSignatureTransform extends Transform {
   _transform(chunk, encoding, callback) {
     const data = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, encoding)
     this.bytesReceived += data.length
+
     if (this.validated) {
       this.push(data)
       callback()
       return
     }
 
-    this.buffered = Buffer.concat([this.buffered, data]).subarray(0, SIGNATURE_BUFFER_LENGTH)
-    if (hasVideoSignature(this.buffered)) {
+    const combined = Buffer.concat([this.buffered, data])
+
+    if (hasVideoSignature(combined)) {
       this.validated = true
-      this.push(this.buffered)
+      this.push(combined)
       this.buffered = Buffer.alloc(0)
       callback()
       return
     }
+
+    this.buffered = combined.subarray(0, SIGNATURE_BUFFER_LENGTH)
+
     if (this.buffered.length >= SIGNATURE_BUFFER_LENGTH) {
       callback(new VideoSignatureError())
       return
     }
+
     callback()
   }
 

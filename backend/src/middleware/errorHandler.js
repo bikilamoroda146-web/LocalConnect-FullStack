@@ -1,4 +1,5 @@
 import { logger } from '../utils/logger.js'
+import { CloudinaryMediaError } from '../services/cloudinary-media.service.js'
 
 // Last middleware. Turns any error into the standard JSON shape:
 //   { "error": { "code": "...", "message": "..." } }
@@ -13,6 +14,9 @@ export function errorHandler({ isProduction }) {
     // Errors we raised on purpose.
     if (err.name === 'AppError') {
       return res.status(err.status).json({ error: { code: err.code, message: err.message } })
+    }
+    if (err instanceof CloudinaryMediaError) {
+      return res.status(502).json({ error: { code: 'MEDIA_UPLOAD_FAILED', message: 'The homepage video could not be published.' } })
     }
     // Problems with the request body, raised by Express's JSON parser.
     if (err.type === 'entity.parse.failed') {
