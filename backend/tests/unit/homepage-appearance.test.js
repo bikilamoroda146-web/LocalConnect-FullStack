@@ -17,12 +17,24 @@ function prismaWith({ existing = current, updateError = null } = {}) {
     if (updateError) throw updateError
     return { id: HOMEPAGE_APPEARANCE_ID, videoUrl: 'https://res.cloudinary.com/demo/video/upload/new.mp4', videoPublicId: 'localconnect/homepage/new' }
   })
+  const queryRaw = vi.fn(async () => [{ lock_acquired: 1 }])
+
   return {
     homepageAppearance: {
-      findUnique: vi.fn(async () => existing && { videoUrl: existing.videoUrl, videoPublicId: existing.videoPublicId }),
+      findUnique: vi.fn(async () => existing && {
+        videoUrl: existing.videoUrl,
+        videoPublicId: existing.videoPublicId,
+      }),
       upsert,
     },
-    $transaction: vi.fn(async (callback) => callback({ homepageAppearance: { upsert, findUnique: async () => existing }, $queryRaw: async () => [] })),
+    queryRaw,
+    $transaction: vi.fn(async (callback) => callback({
+      homepageAppearance: {
+        upsert,
+        findUnique: async () => existing,
+      },
+      $queryRaw: queryRaw,
+    })),
   }
 }
 
@@ -38,6 +50,23 @@ beforeEach(() => {
 })
 
 describe('homepage appearance service', () => {
+  it('acquires the homepage advisory lock using an integer-returning query', async () => {
+    const prisma = prismaWith()
+
+    await publishHomepageVideo({
+      prisma,
+      media,
+      stream: Readable.from(['video']),
+      mimetype: 'video/mp4',
+      size: 5,
+    })
+
+    expect(prisma.queryRaw).toHaveBeenCalledOnce()
+    expect(prisma.queryRaw.mock.calls[0][0].join('?')).toContain(
+      'SELECT 1::int AS lock_acquired FROM (SELECT pg_advisory_xact_lock',
+    )
+  })
+
   it('returns the shared published appearance', async () => {
     const prisma = prismaWith()
     await expect(getHomepageAppearance(prisma)).resolves.toEqual({

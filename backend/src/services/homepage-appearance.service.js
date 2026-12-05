@@ -44,7 +44,7 @@ export async function publishHomepageVideo({ prisma, media, stream, mimetype, si
 
   try {
     published = await prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(2147483646, 1702)`
+      await tx.$queryRaw`SELECT 1::int AS lock_acquired FROM (SELECT pg_advisory_xact_lock(2147483646, 1702)) AS advisory_lock`
       const previous = await tx.homepageAppearance.findUnique({
         where: { id: HOMEPAGE_APPEARANCE_ID },
         select: appearanceSelect,
